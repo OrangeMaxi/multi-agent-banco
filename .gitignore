@@ -13,3 +13,6 @@ __pycache__/
 
 # Logs de Chainlit/Streamlit
 .chainlit/
+
+# Audit Logs locales generados por los agentes
+logs/

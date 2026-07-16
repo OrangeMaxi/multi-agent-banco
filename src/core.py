@@ -6,6 +6,7 @@ Contiene: Tool, Agent, Task, Orchestrator.
 import os
 import sys
 import logging
+from datetime import datetime
 from typing import List, Any, Optional
 from pydantic import BaseModel, Field
 from google import genai
@@ -57,6 +58,7 @@ class Agent(BaseModel):
                 break
 
         # Intentar usar el LLM (Gemini)
+        final_output = None
         api_key = os.environ.get(self.api_key_env_var)
         if api_key:
             try:
@@ -79,29 +81,62 @@ class Agent(BaseModel):
                     model='gemini-2.0-flash',
                     contents=prompt
                 )
-                result = response.text
+                final_output = response.text
                 logger.info(f"Agente '{self.name}' completo la tarea via Gemini.")
-                return result
             except Exception as e:
                 logger.warning(f"Error con Gemini: {e}. Cayendo a modo simulado.")
         else:
             logger.info(f"No se encontro GEMINI_API_KEY. Agente '{self.name}' en modo simulado.")
 
         # Fallback: modo simulado
-        if tool_output:
-            return (
-                f"[TOOL OUTPUT - {self.name.upper()}]\n"
-                f"Rol: {self.role}\n"
-                f"Tarea: {task_description}\n"
-                f"Resultado: {tool_output}"
-            )
+        if not final_output:
+            if tool_output:
+                final_output = (
+                    f"[TOOL OUTPUT - {self.name.upper()}]\n"
+                    f"Rol: {self.role}\n"
+                    f"Tarea: {task_description}\n"
+                    f"Resultado: {tool_output}"
+                )
+            else:
+                final_output = (
+                    f"[SIMULADO - {self.name.upper()}]\n"
+                    f"Rol: {self.role}\n"
+                    f"Tarea: {task_description}\n"
+                    f"Resultado: MOCK - Tarea completada exitosamente."
+                )
 
-        return (
-            f"[SIMULADO - {self.name.upper()}]\n"
-            f"Rol: {self.role}\n"
-            f"Tarea: {task_description}\n"
-            f"Resultado: MOCK - Tarea completada exitosamente."
-        )
+        # ====== GESTION DE CONTROL DE VERSIONES (AUDIT LOGS) ======
+        try:
+            now = datetime.now()
+            date_str = now.strftime("%Y-%m-%d")
+            time_str = now.strftime("%H%M%S")
+            
+            # Crear la carpeta del día si no existe
+            log_dir = os.path.join("logs", date_str)
+            os.makedirs(log_dir, exist_ok=True)
+            
+            # Nombre seguro para el archivo
+            safe_name = self.name.replace(' ', '_').lower()
+            filename = f"{time_str}_{safe_name}.md"
+            filepath = os.path.join(log_dir, filename)
+            
+            with open(filepath, "w", encoding="utf-8") as f:
+                f.write(f"# Audit Log: {self.name}\n\n")
+                f.write(f"**Fecha y Hora:** {now.strftime('%Y-%m-%d %H:%M:%S')}\n")
+                f.write(f"**Rol:** {self.role}\n\n")
+                f.write("## 1. Estado Anterior (Input)\n")
+                f.write(f"**Tarea solicitada:** {task_description}\n\n")
+                if tool_output:
+                    f.write("## 2. Herramientas Utilizadas\n")
+                    f.write("El agente invocó herramientas técnicas y obtuvo el siguiente estado previo:\n")
+                    f.write(f"```\n{tool_output}\n```\n\n")
+                f.write("## 3. Estado Nuevo (Output / Cambios)\n")
+                f.write(f"{final_output}\n")
+            logger.info(f"Audit Log guardado exitosamente en: {filepath}")
+        except Exception as e:
+            logger.error(f"Fallo al guardar el Audit Log: {e}")
+
+        return final_output
 
 
 class Task(BaseModel):
