@@ -1,0 +1,15 @@
+# Entornos Virtuales
+venv/
+env/
+.env
+
+# Archivos compilados de Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Archivos de SO
+.DS_Store
+
+# Logs de Chainlit/Streamlit
+.chainlit/
